@@ -1,0 +1,365 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  email        String     @unique
+  phoneNumber  String?
+  profileImage String?
+  password     String
+  customerId   String?
+  isVerified   Boolean     @default(false)
+
+  role         UserRole   @default(STUDENT)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("Users")
+  teacher Teacher?
+  notification Notification[]
+  Task Task[]
+  AssignmentChatMessage AssignmentChatMessage[]
+  SupportChatMessage SupportChatMessage[]
+  AssignmentChatRoomsAsUser AssignmentChatRoom[] @relation("AssignmentChatRoomUser")
+  AssignmentChatRoomsAsTeacher AssignmentChatRoom[] @relation("AssignmentChatRoomTeacherUser")
+  SupportChatRoom SupportChatRoom[]
+  TeacherTaskReview TeacherTaskReview[]
+  Tip Tip[]
+  UserOtp UserOtp[]
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+model Teacher {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String     @db.ObjectId @unique
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  country      String
+  languages   String[]
+  university   String
+  degree       String
+  certificate String?
+  subject String?
+  yearOfStudy Int
+  certificateImage String?
+
+  bonus        Float? @default(0)
+  stripeAccountId String?
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("Teachers")
+  TeacherSubjects TeacherSubjects[]
+  Task Task[]
+  Bid Bid[]
+  TeacherTaskReview TeacherTaskReview[]
+  Tip Tip[]
+}
+
+model Subject {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  name         String
+  description  String?
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("Subjects")
+  TeacherSubjects TeacherSubjects[]
+  Task Task[]
+
+}
+
+model TeacherSubjects {
+  id         String     @id @default(auto()) @map("_id") @db.ObjectId
+  teacherId String @db.ObjectId
+  subjectId String @db.ObjectId
+
+  teacher   Teacher @relation(fields: [teacherId], references: [id],onDelete: Cascade)
+  subject   Subject @relation(fields: [subjectId], references: [id],onDelete: Cascade)
+
+  @@unique([teacherId, subjectId])
+  @@map("TeacherSubjects")
+
+  createdAt    DateTime?   @default(now())
+  updatedAt    DateTime?   @updatedAt
+}
+
+model Task {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  title        String
+  description  String
+  userId       String     @db.ObjectId
+  subjectId    String     @db.ObjectId
+  teacherId    String?     @db.ObjectId
+  additionalInfo String?
+  paymentStatus PaymentStatus @default(PENDING)
+
+  startDate    DateTime?
+  dueDate      DateTime
+  startingPrice Float? @default(0)
+  finalPrice        Float?
+  attachment   String[]
+
+  status       TaskStatus @default(PENDING)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teacher      Teacher?   @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  subject     Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("Tasks")
+  Bid Bid[]
+  Payment Payment?
+  // Comission Comission[]
+  SubmissionFile SubmissionFile[]
+  PreviewFile PreviewFile[]
+  AssignmentChatRoom AssignmentChatRoom[]
+  TeacherTaskReview TeacherTaskReview[]
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum TaskStatus {
+  PENDING
+  COMPLETED
+  REFUND_REQUESTED
+  REFUND_REJECTED
+  REJECTED
+  REFUNDED
+  IN_PROGRESS
+  IN_REVIEW
+  OVERDUE
+}
+
+model SubmissionFile {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  taskId       String     @db.ObjectId @unique
+  fileUrl      String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  task         Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("SubmissionFiles")
+}
+
+model PreviewFile {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  taskId       String     @db.ObjectId @unique
+  fileUrl      String
+  isAccepted   Boolean    @default(false)
+  isRejected   Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  task         Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("PreviewFiles")
+}
+
+model Bid {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  taskId       String     @db.ObjectId
+  teacherId    String     @db.ObjectId
+  isAccepted   Boolean    @default(false)
+  amount       Float
+  status       BidStatus  @default(PENDING)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  task         Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  teacher      Teacher    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  @@map("Bids")
+  @@unique([taskId, teacherId])
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model Notification {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String     @db.ObjectId
+  message      String
+  isRead       Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("Notifications")
+}
+
+
+
+model Payment {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  amount       Float
+  isPaid       Boolean    @default(false)
+  taskId       String     @db.ObjectId @unique
+  status       PaymentStatus @default(PENDING)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  task        Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  intentId String @unique
+
+  @@map("Payments")
+}
+
+model PartialRate {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  rate       Float
+
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("PartialRates")
+}
+
+model SupportChatRoom {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String     @db.ObjectId
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("SupportChatRooms")
+  SupportChatMessage SupportChatMessage[]
+}
+
+model SupportChatMessage {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  roomId       String     @db.ObjectId
+  userId       String     @db.ObjectId
+  message      String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  room         SupportChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("SupportChatMessages")
+}
+
+model AssignmentChatRoom {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  taskId       String     @db.ObjectId
+  studentId       String     @db.ObjectId
+  teacherId    String     @db.ObjectId
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  student         User       @relation("AssignmentChatRoomUser", fields: [studentId], references: [id], onDelete: Cascade)
+  task         Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  teacher  User       @relation("AssignmentChatRoomTeacherUser", fields: [teacherId], references: [id], onDelete: Cascade)
+  @@unique([taskId, teacherId])
+  @@map("AssignmentChatRooms")
+  AssignmentChatMessage AssignmentChatMessage[]
+}
+
+model AssignmentChatMessage {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  roomId       String     @db.ObjectId
+  userId       String     @db.ObjectId
+  message      String
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  room         AssignmentChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("AssignmentChatMessages")
+}
+
+model TeacherTaskReview {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  taskId       String     @db.ObjectId @unique
+  studentId    String     @db.ObjectId
+  teacherId    String     @db.ObjectId
+  rating       Int @default(0)
+  comment      String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  task         Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  teacher      Teacher    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  student      User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, teacherId])
+  @@map("TeacherTaskReviews")
+}
+
+model Testimonial {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  image        String
+  name         String
+  rating       Int @default(0)
+  comment      String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+
+  @@map("Testimonials")
+}
+
+model SuccessStats {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  totalStudents Int @default(0)
+  totalCountries Int @default(0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("SuccessStats")
+}
+
+model Tip {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  amount       Float
+  teacherId    String     @db.ObjectId
+  userId       String     @db.ObjectId
+  isPaid       Boolean    @default(false)
+  teacher      Teacher    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@map("Tips")
+}
+
+model UserOtp {
+  id           String     @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String     @db.ObjectId
+  otp         String
+  expiresAt   DateTime
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("UserOtps")
+}
